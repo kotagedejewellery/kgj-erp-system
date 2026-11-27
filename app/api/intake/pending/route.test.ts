@@ -33,6 +33,7 @@ describe("GET /api/intake/pending", () => {
 
     const response = await GET(new Request("http://localhost/api/intake/pending"));
 
+    if (!response) throw new Error("Route tidak mengembalikan respons");
     expect(response.status).toBe(403);
   });
 });
