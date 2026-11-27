@@ -1,8 +1,8 @@
-# Kontrak Rework SPV CS: Yii2
+# Kontrak Rework Intake Historis: Yii2
 
 ## Tujuan
 
-Rework adalah status validasi intake, bukan stage produksi. Jangan mengubah `id_status`, proses produksi, atau mapping stage ketika menerima maupun menyelesaikan rework.
+Rework adalah status intake historis, bukan stage produksi. Order MP baru tidak lagi memasuki alur ini; SPV CS tidak dapat membuat keputusan rework. Jangan mengubah `id_status`, proses produksi, atau mapping stage ketika menerima maupun menyelesaikan rework historis.
 
 ## 1. Terima permintaan dari Main-ERP
 
@@ -35,13 +35,13 @@ Simpan pada order yang sama (atau metadata validasi yang sudah ada):
 
 Di bagian atas halaman detail/edit order, tampilkan panel selama `spv_rework_status = requested`:
 
-> Perlu Revisi dari SPV CS
+> Perlu Revisi Intake Historis
 >
 > Alasan: {spv_rework_reason}
 >
 > Dikembalikan: {spv_rework_requested_at}
 
-Status dan stage produksi yang sudah ada tetap ditampilkan tanpa perubahan. Setelah CS memperbaiki data, sediakan tombol eksplisit **Kirim revisi ke Main-ERP**.
+Status dan stage produksi yang sudah ada tetap ditampilkan tanpa perubahan. Setelah perbaikan data historis selesai, sediakan tombol eksplisit **Kirim revisi ke Main-ERP**.
 
 ## 3. Kirim revisi selesai ke Main-ERP
 

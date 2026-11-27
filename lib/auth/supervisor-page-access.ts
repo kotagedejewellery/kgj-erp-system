@@ -14,6 +14,7 @@ export interface SupervisorPageAccess {
   supervisorGroup: SupervisorGroup;
   canValidateIntake: boolean;
   canAccessPending: boolean;
+  canMonitorReceiptApproval: boolean;
   isCustomerServiceSupervisor: boolean;
   defaultApprovalFilter: string;
 }
@@ -26,12 +27,14 @@ export function getSupervisorPageAccess(
   const allowedStages = role.allowed_stages ?? [];
   const isCustomerServiceSupervisor = role.name === "customer_service_supervisor";
   const canValidateIntake =
-    role.name === "superadmin" || role.permissions?.can_validate_intake === true;
+    !isCustomerServiceSupervisor &&
+    (role.name === "superadmin" || role.permissions?.can_validate_intake === true);
   const hasApprovalStage = allowedStages.some((stage) => stage.startsWith("approval_"));
   const canAccessPending =
     !isCustomerServiceSupervisor &&
     (role.name === "superadmin" || hasApprovalStage);
-  const canAccessSupervisor = canValidateIntake || role.name === "superadmin" || hasApprovalStage;
+  const canMonitorReceiptApproval = isCustomerServiceSupervisor;
+  const canAccessSupervisor = canValidateIntake || canMonitorReceiptApproval || role.name === "superadmin" || hasApprovalStage;
   if (!canAccessSupervisor) return null;
   const supervisorGroup: SupervisorGroup = role.name === "production_supervisor"
     ? "production"
@@ -44,9 +47,10 @@ export function getSupervisorPageAccess(
     supervisorGroup,
     canValidateIntake,
     canAccessPending,
+    canMonitorReceiptApproval,
     isCustomerServiceSupervisor,
     defaultApprovalFilter: isCustomerServiceSupervisor
-      ? "intake_validation"
+      ? "approval_penerimaan_order"
       : supervisorGroup,
   };
 }

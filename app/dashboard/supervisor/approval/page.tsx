@@ -959,6 +959,7 @@ function PendingCard({
   onApprove,
   onReject,
   onCancel,
+  readOnly = false,
 }: {
   item: PendingItem;
   inventoryEnabled: boolean;
@@ -976,6 +977,7 @@ function PendingCard({
     reworkStage?: string,
   ) => Promise<void>;
   onCancel: (orderId: string, stage: string, reason: string) => Promise<void>;
+  readOnly?: boolean;
 }) {
   const [state, setState] = useState<ActionState>({ type: "idle" });
   const [rejectNotes, setRejectNotes] = useState("");
@@ -1008,7 +1010,7 @@ function PendingCard({
   const isProduction = item.stage_group === "production";
 
   useEffect(() => {
-    if (!inventoryEnabled || inventorySource !== "ready_stock" || !item.brand_id || !item.source_product_id) {
+    if (readOnly || !inventoryEnabled || inventorySource !== "ready_stock" || !item.brand_id || !item.source_product_id) {
       setStockUnits([]);
       setStockUnitsError(null);
       return;
@@ -1024,7 +1026,7 @@ function PendingCard({
       });
 
     return () => { cancelled = true; };
-  }, [inventoryEnabled, inventorySource, item.brand_id, item.source_product_id]);
+  }, [readOnly, inventoryEnabled, inventorySource, item.brand_id, item.source_product_id]);
 
   const handleApprove = async () => {
     const inventory = isIntakeApproval && inventoryEnabled
@@ -1187,7 +1189,11 @@ function PendingCard({
         </div>
 
         {/* Actions */}
-        {state.type === "idle" && (
+        {readOnly ? (
+          <div className="rounded-lg border border-sky-400/20 bg-sky-500/10 px-3 py-2 text-xs text-sky-100" role="status">
+            Dipantau SPV CS — menunggu approval SPV Operational
+          </div>
+        ) : state.type === "idle" && (
           <div className="flex flex-col sm:flex-row gap-2">
             <button
               onClick={() => setState({ type: "confirming_approve" })}
@@ -1393,7 +1399,9 @@ export default function SupervisorApprovalPage() {
   const supervisorGroup = access?.supervisorGroup ?? "all";
   const canValidateIntake = access?.canValidateIntake ?? false;
   const canAccessPending = access?.canAccessPending ?? false;
+  const canMonitorReceiptApproval = access?.canMonitorReceiptApproval ?? false;
   const isCustomerServiceSupervisor = access?.isCustomerServiceSupervisor ?? false;
+  const canLoadPending = canAccessPending || canMonitorReceiptApproval;
 
   useEffect(() => {
     if (access) setFilter(access.defaultApprovalFilter);
@@ -1416,7 +1424,7 @@ export default function SupervisorApprovalPage() {
     ),
     initialPageParam: 0,
     getNextPageParam: (page) => page.next_offset,
-    enabled: accessResolved && canAccessPending,
+    enabled: accessResolved && canLoadPending,
     refetchInterval,
   });
   const items = pendingPages?.pages.flatMap((page) => page.data) ?? [];
@@ -1466,7 +1474,7 @@ export default function SupervisorApprovalPage() {
 
         channel = pusher.subscribe(`private-user-${userId}`);
         channel.bind("new-notification", () => {
-          if (canAccessPending) refetch();
+          if (canLoadPending) refetch();
           if (canValidateIntake) refetchIntake();
         });
       } catch {
@@ -1477,17 +1485,17 @@ export default function SupervisorApprovalPage() {
     return () => {
       if (channel) channel.unsubscribe();
     };
-  }, [accessResolved, canAccessPending, canValidateIntake, refetch, refetchIntake]);
+  }, [accessResolved, canLoadPending, canValidateIntake, refetch, refetchIntake]);
 
   const fetchPending = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
     await Promise.all([
-      canAccessPending ? refetch() : Promise.resolve(),
+      canLoadPending ? refetch() : Promise.resolve(),
       canValidateIntake ? refetchIntake() : Promise.resolve(),
     ]);
     setLastUpdated(new Date());
     setRefreshing(false);
-  }, [canAccessPending, canValidateIntake, refetch, refetchIntake]);
+  }, [canLoadPending, canValidateIntake, refetch, refetchIntake]);
 
   const handleIntakeDecision = useCallback(async (
     orderId: string,
@@ -1502,10 +1510,10 @@ export default function SupervisorApprovalPage() {
     const json = await response.json();
     if (!response.ok) throw new Error(json.error || "Gagal memproses intake");
     await Promise.all([
-      canAccessPending ? refetch() : Promise.resolve(),
+      canLoadPending ? refetch() : Promise.resolve(),
       refetchIntake(),
     ]);
-  }, [canAccessPending, refetch, refetchIntake]);
+  }, [canLoadPending, refetch, refetchIntake]);
 
   const handleApprove = useCallback(
     async (
@@ -1598,20 +1606,23 @@ export default function SupervisorApprovalPage() {
     (s) => s.startsWith("approval_") && s !== "approval_produksi",
   );
   const stageTabs: { key: string; label: string; count: number }[] = isCustomerServiceSupervisor
-    ? []
-    : (
-    supervisorGroup === "production"
+    ? [{
+      key: "approval_penerimaan_order",
+      label: "Menunggu Approval Operasional",
+      count: items.length,
+    }]
+    : (supervisorGroup === "production"
       ? ["approval_produksi"]
       : OPERATIONAL_APPROVAL_STAGES
-  ).map((stage) => ({
-    key: stage,
-    label: getStageLabel(stage).replace("Approval ", ""),
-    count: items.filter((i) => i.stage === stage).length,
-  }));
-  if (canValidateIntake && !isCustomerServiceSupervisor) {
+    ).map((stage) => ({
+      key: stage,
+      label: getStageLabel(stage).replace("Approval ", ""),
+      count: items.filter((i) => i.stage === stage).length,
+    }));
+  if (canValidateIntake) {
     stageTabs.unshift({
       key: "intake_validation",
-      label: "Validasi CS",
+      label: isCustomerServiceSupervisor ? "Intake Historis" : "Validasi CS",
       count: intakeItems.length,
     });
   }
@@ -1628,7 +1639,7 @@ export default function SupervisorApprovalPage() {
         ? true
         : getBrandFilterCode(item.order_number) === brandFilter,
     );
-  const isIntakeTab = isCustomerServiceSupervisor || filter === "intake_validation";
+  const isIntakeTab = filter === "intake_validation";
   const scopedIntakeItems = isCustomerServiceSupervisor
     ? intakeItems.filter((item) => item.legacy_orders?.id_brand === 3)
     : intakeItems;
@@ -1685,7 +1696,7 @@ export default function SupervisorApprovalPage() {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-lg sm:text-xl font-bold text-ivory">
-                  {isCustomerServiceSupervisor ? "Validasi Order MPM" : "Persetujuan Tahap"}
+                  {isCustomerServiceSupervisor ? "Pemantauan Approval Order MPM" : "Persetujuan Tahap"}
                 </h2>
                 {supervisorGroup === "production" && (
                   <span className="rounded-full bg-amber-500/10 border border-amber-400/20 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
@@ -1700,7 +1711,7 @@ export default function SupervisorApprovalPage() {
               </div>
               <p className="text-xs sm:text-sm text-white/50 mt-0.5">
                 {isCustomerServiceSupervisor
-                  ? "Validasi order sebelum masuk penerimaan order"
+                  ? "Pantau order MPM yang menunggu approval SPV Operational"
                   : "Review dan setujui hasil kerja tim"}
               </p>
             </div>
@@ -1750,7 +1761,9 @@ export default function SupervisorApprovalPage() {
               {/* Summary cards */}
               <div className="grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <InfoCard
-                  label={isCustomerServiceSupervisor ? "Menunggu Validasi MPM" : "Total Menunggu"}
+                  label={isCustomerServiceSupervisor
+                    ? isIntakeTab ? "Intake Historis" : "Menunggu Approval Operasional"
+                    : "Total Menunggu"}
                   value={totalWaiting}
                   icon={Clock}
                   tone={totalWaiting > 0 ? "amber" : "emerald"}
@@ -1822,7 +1835,7 @@ export default function SupervisorApprovalPage() {
               )}
 
               {/* Brand filter */}
-              <div className="flex items-center gap-2 pt-3">
+              {!isCustomerServiceSupervisor && <div className="flex items-center gap-2 pt-3">
                 <span className="text-xs text-white/50">Brand:</span>
                 <select
                   value={brandFilter}
@@ -1835,6 +1848,7 @@ export default function SupervisorApprovalPage() {
                   ))}
                 </select>
               </div>
+              }
 
               {/* Cards */}
               {(isIntakeTab ? filteredIntakeItems : filteredItems).length === 0 ? (
@@ -1844,7 +1858,7 @@ export default function SupervisorApprovalPage() {
                   </div>
                   <p className="text-sm font-medium text-cream">
                     {isCustomerServiceSupervisor
-                      ? "Semua intake MPM sudah diproses"
+                      ? isIntakeTab ? "Semua intake MPM sudah diproses" : "Tidak ada order MPM yang menunggu approval"
                       : isIntakeTab ? "Semua intake sudah diproses" : "Semua submission sudah diproses"}
                   </p>
                   <p className="mt-1 text-xs text-white/40">
@@ -1865,6 +1879,7 @@ export default function SupervisorApprovalPage() {
                         onApprove={handleApprove}
                         onReject={handleReject}
                         onCancel={handleCancel}
+                        readOnly={isCustomerServiceSupervisor}
                       />
                     ))}
                 </div>

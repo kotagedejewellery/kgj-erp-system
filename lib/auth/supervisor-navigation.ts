@@ -10,7 +10,7 @@ const WARRANTY_MENU_NAMES = new Set(["Garansi", "Exception Garansi"]);
 export function getSupervisorMenuItems<T extends { name: string }>(
   items: readonly T[],
   actualRole: string | null,
-  isIntakeValidator: boolean,
+  _isIntakeValidator: boolean,
 ): T[] {
   if (!actualRole) return [];
 
@@ -18,7 +18,7 @@ export function getSupervisorMenuItems<T extends { name: string }>(
     ? items
     : items.filter((item) => !WARRANTY_MENU_NAMES.has(item.name));
 
-  if (actualRole === "customer_service_supervisor" && isIntakeValidator) {
+  if (actualRole === "customer_service_supervisor") {
     return roleItems.filter((item) => SPV_CS_MENU_NAMES.has(item.name));
   }
   if (actualRole === "production_supervisor") {

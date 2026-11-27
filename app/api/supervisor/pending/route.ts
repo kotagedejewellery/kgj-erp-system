@@ -48,7 +48,7 @@ export async function GET(request: Request) {
     const { data: profile } = await admin
       .from("users")
       .select(
-        "full_name, role:roles!users_role_id_fkey(name, role_group, allowed_stages)",
+        "full_name, status, role:roles!users_role_id_fkey(name, role_group, allowed_stages)",
       )
       .eq("id", authUser.id)
       .is("deleted_at", null)
@@ -56,22 +56,19 @@ export async function GET(request: Request) {
 
     if (!profile)
       return NextResponse.json({ error: "User tidak ditemukan" }, { status: 404 });
+    if (profile.status !== "active") {
+      return NextResponse.json({ error: "Akun tidak aktif" }, { status: 403 });
+    }
 
     const roleName: string = getRoleProps(profile).name;
     const allowedStages: string[] = getRoleProps(profile).allowed_stages;
-
-    if (roleName === "customer_service_supervisor") {
-      return NextResponse.json(
-        { error: "Gunakan antrean validasi SPV CS" },
-        { status: 403 },
-      );
-    }
+    const isCustomerServiceSupervisor = roleName === "customer_service_supervisor";
 
     const isSupervisor =
       roleName === "superadmin" ||
       allowedStages.some((s) => s.startsWith("approval_"));
 
-    if (!isSupervisor)
+    if (!isCustomerServiceSupervisor && !isSupervisor)
       return NextResponse.json(
         { error: "Forbidden: hanya supervisor yang dapat melihat daftar approval" },
         { status: 403 },
@@ -86,7 +83,9 @@ export async function GET(request: Request) {
     const inventoryEnabled = isInventoryEnabled(inventorySettings?.is_enabled === true, inventoryLocations ?? []);
 
     let visibleApprovalStages: string[];
-    if (roleName === "superadmin") {
+    if (isCustomerServiceSupervisor) {
+      visibleApprovalStages = ["approval_penerimaan_order"];
+    } else if (roleName === "superadmin") {
       visibleApprovalStages = [...APPROVAL_STAGES] as string[];
     } else if (SUPERVISOR_VISIBLE_STAGES[roleName]) {
       visibleApprovalStages = [...SUPERVISOR_VISIBLE_STAGES[roleName]];
@@ -95,7 +94,7 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const brand = searchParams.get("brand") ?? "all";
+    const brand = isCustomerServiceSupervisor ? "MP" : searchParams.get("brand") ?? "all";
     const brandId = brand === "all" ? null : getBrandIdFromFilterCode(brand);
     if (brand !== "all" && brandId === null) {
       return NextResponse.json({ error: "Brand tidak valid" }, { status: 400 });

@@ -13,13 +13,17 @@ async function authorize() {
   const admin = createAdminClient();
   const { data: profile } = await admin
     .from("users")
-    .select("id, role:roles!users_role_id_fkey(name, permissions)")
+    .select("id, status, role:roles!users_role_id_fkey(name, permissions)")
     .eq("id", user.id)
     .is("deleted_at", null)
     .single();
 
+  if (!profile || profile.status !== "active") {
+    return { error: NextResponse.json({ error: "Akun tidak aktif" }, { status: 403 }) };
+  }
+
   const role = getRoleProps(profile);
-  if (role.name !== "superadmin" && !canValidateIntake(role.permissions)) {
+  if (role.name === "customer_service_supervisor" || (role.name !== "superadmin" && !canValidateIntake(role.permissions))) {
     return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   }
 

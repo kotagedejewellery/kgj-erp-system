@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getSupervisorPageAccess } from "@/lib/auth/supervisor-page-access";
 
 describe("getSupervisorPageAccess", () => {
-  it("opens the SPV CS approval view directly in intake validation", () => {
+  it("opens the SPV CS approval view directly in read-only operational approval monitoring", () => {
     const access = getSupervisorPageAccess({
       name: "customer_service_supervisor",
       role_group: "management",
@@ -12,10 +12,26 @@ describe("getSupervisorPageAccess", () => {
 
     expect(access).toMatchObject({
       isCustomerServiceSupervisor: true,
-      canValidateIntake: true,
+      canValidateIntake: false,
       canAccessPending: false,
+      canMonitorReceiptApproval: true,
       supervisorGroup: "all",
-      defaultApprovalFilter: "intake_validation",
+      defaultApprovalFilter: "approval_penerimaan_order",
+    });
+  });
+
+  it("allows SPV CS monitoring without the retired intake-validation permission", () => {
+    const access = getSupervisorPageAccess({
+      name: "customer_service_supervisor",
+      role_group: "management",
+      permissions: {},
+      allowed_stages: [],
+    });
+
+    expect(access).toMatchObject({
+      canValidateIntake: false,
+      canMonitorReceiptApproval: true,
+      defaultApprovalFilter: "approval_penerimaan_order",
     });
   });
 

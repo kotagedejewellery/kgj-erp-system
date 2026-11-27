@@ -19,9 +19,9 @@ describe("supervisor navigation", () => {
     expect(getSupervisorMenuItems(supervisorItems, null, false)).toEqual([]);
   });
 
-  it("menampilkan menu khusus SPV CS tanpa menunggu data jaringan", () => {
+  it("menampilkan menu khusus SPV CS tanpa permission intake", () => {
     expect(
-      getSupervisorMenuItems(supervisorItems, "customer_service_supervisor", true).map((item) => item.name),
+      getSupervisorMenuItems(supervisorItems, "customer_service_supervisor", false).map((item) => item.name),
     ).toEqual(["Dashboard", "Persetujuan", "Ketersediaan Stok", "Riwayat Order", "Riwayat Persetujuan"]);
   });
 

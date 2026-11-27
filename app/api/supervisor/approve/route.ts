@@ -7,6 +7,7 @@ import { getRoleProps } from "@/lib/auth/session";
 import { sendNotification } from "@/lib/notifications";
 import { STAGE_SEQUENCE, effectiveNext } from "@/lib/stages";
 import { pushStageToYii2 } from "@/lib/legacy/push-status";
+import { pushApprovalLockToYii2 } from "@/lib/legacy/push-approval-lock";
 import { isInventoryEnabled } from "@/lib/inventory/is-enabled";
 
 const PRODUCTION_TO_APPROVAL_STAGE: Record<string, string> = {};
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     const { data: profile } = await admin
       .from("users")
       .select(
-        "full_name, role:roles!users_role_id_fkey(name, role_group, allowed_stages)",
+        "full_name, status, role:roles!users_role_id_fkey(name, role_group, allowed_stages)",
       )
       .eq("id", authUser.id)
       .is("deleted_at", null)
@@ -49,13 +50,16 @@ export async function POST(request: Request) {
 
     if (!profile)
       return NextResponse.json({ error: "User tidak ditemukan" }, { status: 404 });
+    if (profile.status !== "active") {
+      return NextResponse.json({ error: "Akun tidak aktif" }, { status: 403 });
+    }
 
     const roleName: string = getRoleProps(profile).name;
     const allowedStages: string[] = getRoleProps(profile).allowed_stages;
 
     if (roleName === "customer_service_supervisor") {
       return NextResponse.json(
-        { error: "SPV CS hanya dapat memvalidasi intake order" },
+        { error: "SPV CS hanya dapat memantau order" },
         { status: 403 },
       );
     }
@@ -145,10 +149,15 @@ export async function POST(request: Request) {
 
     const { data: legacyRow } = await admin
       .from("legacy_orders")
-      .select("legacy_id")
+      .select("legacy_id, kode_order, id_brand")
       .eq("id", order_id)
       .maybeSingle();
-    let legacyId = (legacyRow as { legacy_id?: number } | null)?.legacy_id ?? null;
+    const legacyOrder = legacyRow as {
+      legacy_id?: number;
+      kode_order?: string;
+      id_brand?: number;
+    } | null;
+    let legacyId = legacyOrder?.legacy_id ?? null;
 
     const now = new Date().toISOString();
       const supervisorName: string = (profile as { full_name?: string })?.full_name ?? "Supervisor";
@@ -267,6 +276,21 @@ export async function POST(request: Request) {
     }
 
     // ── 2. Notify worker ────────────────────────────────────────────────────────
+    if (
+      action === "approve" &&
+      stage === "approval_penerimaan_order" &&
+      legacyOrder?.id_brand === 3 &&
+      legacyId !== null &&
+      legacyOrder.kode_order
+    ) {
+      await pushApprovalLockToYii2({
+        orderId: order_id,
+        legacyId,
+        kodeOrder: legacyOrder.kode_order,
+        approvedAt: now,
+      });
+    }
+
     const workerId = stage_result_id
       ? (await admin.from("stage_history").select("changed_by").eq("id", stage_result_id).single()).data
           ?.changed_by
